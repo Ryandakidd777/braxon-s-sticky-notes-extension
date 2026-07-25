@@ -3,10 +3,25 @@ A simple sticky-notes extension for your browser — quick notes right in your t
 
 <img src="/Images/StickyNotesExtensionIcon@500x.png" width="160" alt="icon" />
 
-## Installing
+## Installing & Updating
 [Tutorial page](https://braxonsstuff.com/Stuff/Braxons-Sticky-Notes/)
 
 Or see the [tutorial video](https://youtu.be/29OVzBCaYMg) for a walkthrough & showcase
+
+**Installing**
+
+1. Download the version of your choice (Latest is suggested)
+2. Unzip the file to a folder you'll keep around. Your browser loads the extension directly from this folder, so don't delete or move it after installing.
+3. Open your browser's extensions page
+4. Turn on Developer mode using the toggle in the top-right corner of the page.
+5. Click the Load unpacked button.
+6. Select the folder you unzipped in step 2 (will contain the source code).
+
+**Updating**
+
+1. Install the version you're updating to.
+2. Move the folder to the place the original version's folder was.
+3. Reload extension in the extensions page
 
 ## Features
 - **Multiple notes** — switch with the dropdown, add new ones with `+`
