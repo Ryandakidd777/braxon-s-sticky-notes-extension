@@ -48,7 +48,7 @@ Works in most Chromium-based browsers (Chrome, Edge, Brave, etc).
 ```
 
 ## Built with
-Plain HTML, CSS, JS — no frameworks, no dependencies. Storage via the browser's `storage` API.
+HTML, CSS, JS — no frameworks, no dependencies.
 
 ---
 Made by Braxon — [braxonsstuff.com](https://braxonsstuff.com)
