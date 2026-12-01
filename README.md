@@ -20,7 +20,7 @@ Or see the [tutorial video](https://youtu.be/29OVzBCaYMg) for a walkthrough & sh
 **Updating**
 
 1. Install the version you're updating to.
-2. Move the folder to the place the original version's folder was.
+2. Move the folder to the place the original version's folder was. (replace the old folder)
 3. Reload extension in the extensions page
 
 ## Features
@@ -48,7 +48,19 @@ Works in most Chromium-based browsers (Chrome, Edge, Brave, etc).
 ```
 
 ## Built with
-HTML, CSS, JS — no frameworks, no dependencies.
+HTML, CSS, JS
+---
+# Update Logs
+
+**Version 1.1.0**
+- Fix sorting (example of this case, Note #10 would be directly under Note #1)
+- Add naming notes
+- Added version numbering in settings page
+- Pushed note limit text down to prevent overlapping on Delete button
+- Notes no longer require text in order to create a new note
+
+**Version 1.0.0**
+- Initial release
 
 ---
 Made by Braxon — [braxonsstuff.com](https://braxonsstuff.com)

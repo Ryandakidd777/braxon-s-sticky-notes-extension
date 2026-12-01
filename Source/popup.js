@@ -2,6 +2,8 @@ const noteBox = document.getElementById("note");
 const notePreview = document.getElementById("notePreview");
 const counter = document.getElementById("counter");
 const selector = document.getElementById("noteSelector");
+const renameInput = document.getElementById("renameInput");
+const renameNoteBtn = document.getElementById("renameNote");
 const newNoteBtn = document.getElementById("newNote");
 const deleteBtn = document.getElementById("deleteBtn");
 const confirmBox = document.getElementById("confirmBox");
@@ -10,6 +12,7 @@ const cancelDelete = document.getElementById("cancelDelete");
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsPanel = document.getElementById("settingsPanel");
 const closeSettings = document.getElementById("closeSettings");
+const versionInfo = document.getElementById("versionInfo");
 const stickyNote = document.querySelector(".sticky");
 const confirmDeleteToggle = document.getElementById("confirmDeleteToggle");
 const richTextToggle = document.getElementById("richTextToggle");
@@ -19,8 +22,9 @@ const importBtn = document.getElementById("importBtn");
 const importFile = document.getElementById("importFile");
 const importStatus = document.getElementById("importStatus");
 
-let notes = {};
-let currentNote = "Note 1";
+// Ordered list of note objects: { id, name, content, createdAt }
+let notes = [];
+let currentNote = "";
 let settings = {
   confirmDelete: true,
   richText: true,
@@ -28,6 +32,95 @@ let settings = {
 };
 
 /* ---------- Helpers ---------- */
+
+function createNoteId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function compareNatural(a, b) {
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+}
+
+function getCurrentNote() {
+  return notes.find(n => n.id === currentNote) || notes[0] || null;
+}
+
+function getNextNoteName() {
+  const existingNames = new Set(notes.map(n => n.name));
+  let maxNum = 0;
+
+  notes.forEach(n => {
+    const match = /^Note\s+(\d+)$/i.exec(n.name.trim());
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  });
+
+  let nextNum = Math.max(notes.length + 1, maxNum + 1);
+  let candidate = `Note ${nextNum}`;
+  while (existingNames.has(candidate)) {
+    nextNum++;
+    candidate = `Note ${nextNum}`;
+  }
+  return candidate;
+}
+
+function normalizeNotes(rawNotes, rawCurrentNote) {
+  let list = [];
+  let resolvedCurrentId = null;
+
+  if (Array.isArray(rawNotes)) {
+    list = rawNotes
+      .filter(item => item && typeof item === "object" && !Array.isArray(item))
+      .map((item, index) => ({
+        id: (typeof item.id === "string" && item.id) ? item.id : createNoteId(),
+        name: (typeof item.name === "string" && item.name.trim()) ? item.name.trim() : `Note ${index + 1}`,
+        content: typeof item.content === "string" ? item.content : "",
+        createdAt: typeof item.createdAt === "number" ? item.createdAt : index + 1
+      }));
+
+    if (typeof rawCurrentNote === "string") {
+      const byId = list.find(n => n.id === rawCurrentNote);
+      const byName = list.find(n => n.name === rawCurrentNote);
+      resolvedCurrentId = (byId || byName)?.id || null;
+    }
+  } else if (rawNotes && typeof rawNotes === "object") {
+    // Migrate legacy { [name]: content } map, sorting naturally so Note 10 follows Note 9
+    const keys = Object.keys(rawNotes).sort(compareNatural);
+    const baseTime = Date.now();
+
+    list = keys.map((name, index) => ({
+      id: createNoteId(),
+      name,
+      content: typeof rawNotes[name] === "string" ? rawNotes[name] : "",
+      createdAt: baseTime + index
+    }));
+
+    if (typeof rawCurrentNote === "string") {
+      const matched = list.find(n => n.name === rawCurrentNote);
+      resolvedCurrentId = matched?.id || null;
+    }
+  }
+
+  if (list.length === 0) {
+    list.push({
+      id: createNoteId(),
+      name: "Note 1",
+      content: "",
+      createdAt: Date.now()
+    });
+  }
+
+  if (!resolvedCurrentId) {
+    resolvedCurrentId = list[0].id;
+  }
+
+  return { notes: list, currentNote: resolvedCurrentId };
+}
 
 function updateFontSize() {
   const len = noteBox.value.length;
@@ -55,13 +148,41 @@ function saveSettings() {
 
 function refreshSelector() {
   selector.innerHTML = "";
-  Object.keys(notes).forEach(name => {
+  notes.forEach(note => {
     const option = document.createElement("option");
-    option.value = name;
-    option.textContent = name;
+    option.value = note.id;
+    option.textContent = note.name;
     selector.appendChild(option);
   });
   selector.value = currentNote;
+}
+
+function startRename() {
+  const note = getCurrentNote();
+  if (!note) return;
+
+  selector.hidden = true;
+  renameInput.hidden = false;
+  renameInput.value = note.name;
+  renameInput.focus();
+  renameInput.select();
+}
+
+function finishRename(commit) {
+  if (renameInput.hidden) return;
+
+  const note = getCurrentNote();
+  if (commit && note) {
+    const trimmed = renameInput.value.trim();
+    if (trimmed && trimmed !== note.name) {
+      note.name = trimmed;
+      refreshSelector();
+      saveNotes();
+    }
+  }
+
+  renameInput.hidden = true;
+  selector.hidden = false;
 }
 
 /* ---------- Rich text (safe <b>/<i> only) ---------- */
@@ -135,21 +256,37 @@ function normalizeSettings(raw) {
   return merged;
 }
 
+function applyVersionToUI() {
+  const manifest = (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getManifest === "function")
+    ? chrome.runtime.getManifest()
+    : null;
+
+  if (manifest && manifest.version) {
+    versionInfo.textContent = `Version ${manifest.version}`;
+    versionInfo.hidden = false;
+  } else {
+    versionInfo.hidden = true;
+  }
+}
+
 /* ---------- Load ---------- */
 
+applyVersionToUI();
+
 chrome.storage.local.get(["notes", "currentNote", "settings"], (data) => {
-  notes = data.notes || { "Note 1": "" };
-
-  // Guarantee Note 1 always exists
-  if (!notes["Note 1"]) {
-    notes["Note 1"] = "";
-  }
-
-  currentNote = data.currentNote || "Note 1";
+  const wasLegacy = !Array.isArray(data.notes);
+  const normalized = normalizeNotes(data.notes, data.currentNote);
+  notes = normalized.notes;
+  currentNote = normalized.currentNote;
   settings = normalizeSettings(data.settings);
 
+  if (wasLegacy) {
+    saveNotes();
+  }
+
   refreshSelector();
-  noteBox.value = notes[currentNote];
+  const active = getCurrentNote();
+  noteBox.value = active ? active.content : "";
   applySettingsToUI();
 
   updateCounter();
@@ -160,7 +297,10 @@ chrome.storage.local.get(["notes", "currentNote", "settings"], (data) => {
 /* ---------- Events ---------- */
 
 noteBox.addEventListener("input", () => {
-  notes[currentNote] = noteBox.value;
+  const active = getCurrentNote();
+  if (!active) return;
+
+  active.content = noteBox.value;
   updateCounter();
   updateFontSize();
   saveNotes();
@@ -177,24 +317,56 @@ notePreview.addEventListener("click", () => {
 
 selector.addEventListener("change", () => {
   currentNote = selector.value;
-  noteBox.value = notes[currentNote];
+  const active = getCurrentNote();
+  noteBox.value = active ? active.content : "";
+  confirmBox.hidden = true;
   showEditMode();
   updateCounter();
   updateFontSize();
   saveNotes();
 });
 
+renameNoteBtn.addEventListener("mousedown", (e) => {
+  if (!renameInput.hidden) {
+    e.preventDefault();
+  }
+});
+
+renameNoteBtn.addEventListener("click", () => {
+  if (renameInput.hidden) {
+    startRename();
+  } else {
+    finishRename(true);
+  }
+});
+
+renameInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    finishRename(true);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    finishRename(false);
+  }
+});
+
+renameInput.addEventListener("blur", () => {
+  finishRename(true);
+});
+
 newNoteBtn.addEventListener("click", () => {
-  let i = 1;
-  let name;
+  finishRename(true);
 
-  do {
-    i++;
-    name = `Note ${i}`;
-  } while (notes[name]);
+  const newNote = {
+    id: createNoteId(),
+    name: getNextNoteName(),
+    content: "",
+    createdAt: Date.now()
+  };
 
-  notes[name] = "";
-  currentNote = name;
+  notes.push(newNote);
+  currentNote = newNote.id;
+  confirmBox.hidden = true;
 
   refreshSelector();
   noteBox.value = "";
@@ -219,18 +391,22 @@ cancelDelete.addEventListener("click", () => {
 });
 
 function performDelete() {
-  if (currentNote === "Note 1") {
-    // Clear contents only
-    notes["Note 1"] = "";
+  if (notes.length <= 1) {
+    // Clear contents only when only one note remains
+    const active = getCurrentNote();
+    if (active) {
+      active.content = "";
+    }
     noteBox.value = "";
   } else {
-    // Fully delete other notes
-    delete notes[currentNote];
-    currentNote = "Note 1";
+    // Fully delete note and fall back to the first note in creation order
+    notes = notes.filter(n => n.id !== currentNote);
+    currentNote = notes[0].id;
   }
 
   refreshSelector();
-  noteBox.value = notes[currentNote] || "";
+  const active = getCurrentNote();
+  noteBox.value = active ? active.content : "";
   showEditMode();
 
   updateCounter();
@@ -245,6 +421,7 @@ confirmDelete.addEventListener("click", performDelete);
 /* ---------- Settings Panel ---------- */
 
 function openSettingsPanel() {
+  finishRename(true);
   stickyNote.hidden = true;
   settingsPanel.hidden = false;
 }
@@ -311,18 +488,25 @@ importFile.addEventListener("change", () => {
     try {
       const data = JSON.parse(reader.result);
 
-      if (!data.notes || typeof data.notes !== "object") {
+      if (!data || !data.notes || typeof data.notes !== "object") {
         throw new Error("Missing notes in file");
       }
 
-      notes = data.notes;
-      if (!notes["Note 1"]) {
-        notes["Note 1"] = "";
+      const isArrayNotes = Array.isArray(data.notes) && data.notes.every(
+        item => item && typeof item === "object" && !Array.isArray(item) &&
+          (typeof item.content === "string" || typeof item.name === "string")
+      );
+      const isObjectNotes = !Array.isArray(data.notes) &&
+        Object.values(data.notes).every(val => typeof val === "string");
+
+      if (!isArrayNotes && !isObjectNotes) {
+        throw new Error("Invalid notes format in file");
       }
 
-      currentNote = (data.currentNote && notes[data.currentNote] !== undefined)
-        ? data.currentNote
-        : "Note 1";
+      finishRename(false);
+      const normalized = normalizeNotes(data.notes, data.currentNote);
+      notes = normalized.notes;
+      currentNote = normalized.currentNote;
 
       if (data.settings && typeof data.settings === "object") {
         settings = normalizeSettings(data.settings);
@@ -330,7 +514,8 @@ importFile.addEventListener("change", () => {
       }
 
       refreshSelector();
-      noteBox.value = notes[currentNote];
+      const active = getCurrentNote();
+      noteBox.value = active ? active.content : "";
       updateCounter();
       updateFontSize();
       refreshNoteView();

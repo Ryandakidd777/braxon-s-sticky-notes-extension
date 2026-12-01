@@ -42,8 +42,10 @@ body {
   margin-bottom: 6px;
 }
 
-select {
+select,
+.top-bar input {
   flex: 1;
+  min-width: 0;
   padding: 4px;
   border: 1px solid var(--border-color);
   border-radius: 4px;
@@ -60,6 +62,7 @@ button {
   align-items: center;
   justify-content: center;
   width: 28px;
+  flex-shrink: 0;
   padding: 4px;
   border: 1px solid var(--border-color);
   border-radius: 4px;
@@ -77,7 +80,7 @@ button {
 
 .sticky {
   background: var(--sticky-bg);
-  padding: 10px;
+  padding: 10px 10px 6px;
   border-radius: var(--sticky-radius);
   box-shadow: var(--sticky-shadow);
   position: relative;
@@ -106,9 +109,8 @@ textarea {
 }
 
 #counter {
-  position: absolute;
-  bottom: 4px;
-  right: 6px;
+  margin-top: 4px;
+  text-align: right;
   font-size: 10px;
   opacity: 0.6;
 }
@@ -213,4 +215,11 @@ textarea {
 
 #closeSettings:hover {
   background: var(--button-hover-bg);
+}
+
+.settingsVersion {
+  margin-top: 8px;
+  font-size: 11px;
+  text-align: center;
+  opacity: 0.65;
 }
